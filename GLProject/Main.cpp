@@ -29,14 +29,14 @@ using namespace std;
 using namespace glm;
 
 struct PlayerCamera {
-  vec3 pos{0.0f, 0.0f, 0.0f};      // موقع قدمي اللاعب
-  float eyeHeight = 1.7f;          // ارتفاع العين عن الأرض
-  float yaw = -90.0f;              // زاوية الالتفات أفقياً (-90 تعني النظر باتجاه -Z)
-  float pitch = -5.0f;             // ميلان خفيف للأسفل لرؤية الطريق بوضوح
+  vec3 pos{0.0f, 0.0f, 0.0f};      // Player ground position
+  float eyeHeight = 1.7f;          // Camera height above ground
+  float yaw = -90.0f;              // Horizontal view angle
+  float pitch = -5.0f;             // Slight downward view angle
   vec3 front{0.0f, 0.0f, -1.0f};
   vec3 up{0.0f, 1.0f, 0.0f};
 
-  void updateVectors() { // حساب اتجاه النظر
+  void updateVectors() { // Update the view direction
     vec3 direction;
     direction.x = cos(radians(yaw)) * cos(radians(pitch));
     direction.y = sin(radians(pitch));
@@ -44,24 +44,24 @@ struct PlayerCamera {
     front = normalize(direction);
   }
 
-  mat4 getViewMatrix() { // إرجاع مصفوفة الكاميرا
+  mat4 getViewMatrix() { // Build the camera view matrix
     updateVectors();
     vec3 eyePos = pos + vec3(0.0f, eyeHeight, 0.0f);
     return lookAt(eyePos, eyePos + front, up);
   }
 };
 
-// صندوق إحاطة محوري المحاور يُستخدم للتصادم بين اللاعب والعوائق.
+// Axis-aligned bounds for collision checks.
 struct AABB {
   vec3 min;
   vec3 max;
 };
 /////////////////////////
-// بارامترات التحكم بسرعة اللاعب وتذبذبها (مبنية على صيغة الدكتور)
-float velocityBaseScale = 2.0f; // يتحكم بشدة السرعة والقيمة العظمى العامة
-float velocityFrequency = 0.5f; // يتحكم بتواتر التسارع والتباطؤ (كلما زاد زاد عدد مرات التغير)
-float velocityPhase     = 0.1f; // إزاحة الطور الأولية للموجة
-float maxAllowedSpeed   = 28.0f; // حد أقصى اختياري لمنع انفلات السرعة بعد وقت طويل
+// Player speed-curve parameters.
+float velocityBaseScale = 2.0f; // Speed-curve scale
+float velocityFrequency = 0.5f; // Acceleration cycle frequency
+float velocityPhase     = 0.1f; // Initial cycle phase
+float maxAllowedSpeed   = 28.0f; // Maximum forward speed
 /////////////////////////////////////////////////
 GLuint loadTexture(const char *path, bool repeat) {
   stbi_set_flip_vertically_on_load(true);
@@ -210,13 +210,13 @@ int main(int argc, char *argv[]) {
   ImGui_ImplGlfw_InitForOpenGL(window, true);
   ImGui_ImplOpenGL3_Init("#version 330");
 
-  // تهيئة لون السماء (أزرق سماوي هادئ)
+  // Set a light-blue sky background.
   glClearColor(0.53f, 0.81f, 0.92f, 1.0f);
 
-  // بناء قطعة طريق سوداء (أوتوستراد) مقسمة إلى 3 مسارات بخطوط بيضاء متقطعة
+  // Build a three-lane road segment with dashed dividers.
   float laneWidth = 2.0f;
   float segmentLength = 80.0f;
-  float halfW = laneWidth * 1.5f; // 3.0f (إجمالي عرض الشارع 6.0)
+  float halfW = laneWidth * 1.5f; // Half of the total road width
 
   vector<vec3> roadPositions;
   vector<vec3> roadColors;
@@ -241,21 +241,21 @@ int main(int argc, char *argv[]) {
     for (int i = 0; i < 3; ++i) roadColors.push_back(color);
   };
 
-  // سطح الأوتوستراد الأسود للمسارات الثلاثة
-  addQuad(-halfW, -1.0f, 0.0f, -segmentLength, 0.0f, {0.06f, 0.06f, 0.07f}); // المسار الأيسر
-  addQuad(-1.0f,   1.0f, 0.0f, -segmentLength, 0.0f, {0.08f, 0.08f, 0.09f}); // المسار الأوسط
-  addQuad( 1.0f,  halfW, 0.0f, -segmentLength, 0.0f, {0.06f, 0.06f, 0.07f}); // المسار الأيمن
+  // Road surfaces for the three lanes.
+  addQuad(-halfW, -1.0f, 0.0f, -segmentLength, 0.0f, {0.06f, 0.06f, 0.07f}); // Left lane
+  addQuad(-1.0f,   1.0f, 0.0f, -segmentLength, 0.0f, {0.08f, 0.08f, 0.09f}); // Center lane
+  addQuad( 1.0f,  halfW, 0.0f, -segmentLength, 0.0f, {0.06f, 0.06f, 0.07f}); // Right lane
 
-  // رصيف جانبي أوضح وأعرض يمين ويسار الطريق
+  // Add raised curbs beside the road.
   float curbWidth = 1.4f;
   float curbHeight = 0.16f;
   vec3 curbColor{0.48f, 0.48f, 0.52f};
 
-  addQuad(-halfW - curbWidth, -halfW, 0.0f, -segmentLength, curbHeight, curbColor); // يسار
-  addQuad( halfW, halfW + curbWidth, 0.0f, -segmentLength, curbHeight, curbColor); // يمين
+  addQuad(-halfW - curbWidth, -halfW, 0.0f, -segmentLength, curbHeight, curbColor); // Left curb
+  addQuad( halfW, halfW + curbWidth, 0.0f, -segmentLength, curbHeight, curbColor); // Right curb
 
-  // خطوط بيضاء صغيرة متقطعة تفصل بين المسارات
-  float dashHalfWidth = 0.04f; // عرض الخط الأبيض الكلي 0.08
+  // Add dashed lane dividers.
+  float dashHalfWidth = 0.04f; // Half of the divider width
   float dashLength = 2.0f;
   float step = 4.0f;
   float laneDividers[2] = {-1.0f, 1.0f};
@@ -388,6 +388,7 @@ int main(int argc, char *argv[]) {
   float laneLeftX = -2.0f;
   float laneCenterX = 0.0f;
   float laneRightX = 2.0f;
+  const float lanePositions[3] = {laneLeftX, laneCenterX, laneRightX};
 
 /*   auto addSlideGate = [&](float laneX, float zPos) {
     float clearanceY = 1.05f;
@@ -439,8 +440,22 @@ int main(int argc, char *argv[]) {
 
   Model roadSegment(roadPositions, roadColors);
   vector<vec2> roadTexCoords;
-  for (const vec3 &vertex : roadPositions)
-    roadTexCoords.push_back({vertex.x * 0.5f, -vertex.z * 0.25f});
+  const size_t roadLaneVertexCount = 3 * 6;
+  const float firstTrackCenterU = 0.16f;
+  const float trackWidthU = 0.25f;
+  for (size_t i = 0; i < roadPositions.size(); ++i) {
+    const vec3 &vertex = roadPositions[i];
+    float u = vertex.x * 0.5f;
+    if (i < roadLaneVertexCount) {
+      const size_t laneIndex = i / 6;
+      const float laneUCenter = firstTrackCenterU + laneIndex * trackWidthU;
+      const float laneU =
+          laneUCenter + (vertex.x - lanePositions[laneIndex]) *
+                            (trackWidthU / laneWidth);
+      u = laneU;
+    }
+    roadTexCoords.push_back({u, -vertex.z * 0.25f});
+  }
   TexturedModel texturedRoadSegment(
       roadPositions, roadColors, roadTexCoords, trackTexture);
 
@@ -452,31 +467,38 @@ int main(int argc, char *argv[]) {
   // 1. مجسم القفز: مكعب منخفض (36 رأس) يُقفز من فوقه
   vector<vec3> jumpPos, jumpCol;
   float jumpSize = 0.75f;
+  const float jumpMeshDepth = 0.4f;
   addBoxToBuffers(jumpPos, jumpCol,
                   {0.0f, curbHeight + jumpSize * 0.5f, 0.0f},
-                  {1.1f, jumpSize, 0.4f},
+                  {1.1f, jumpSize, jumpMeshDepth},
                   {0.95f, 0.55f, 0.10f}); // برتقالي للقفز
   Model jumpObstacle(jumpPos, jumpCol);
 
   // 2. مجسم الانزلاق: بوابة/جسر مفرغ من الأسفل (3 أعمدة/أجزاء = 108 رؤوس) للانزلاق تحته
   vector<vec3> slidePos, slideCol;
-  float clearanceY = 1.05f; // ارتفاع الفراغ السفلي للانزلاق
-  float beamThickness = 0.35f;
+  const float clearanceY = 1.05f; // ارتفاع الفراغ السفلي للانزلاق
+  const float beamThickness = 0.22f;
   float legHeight = curbHeight + clearanceY;
+  const float slideMeshDepth = 0.6f;
+  const float thinObstacleDepth = 0.25f;
+  const float gatePostWidth = 0.12f;
+  const float gateWidth = laneWidth;
   vec3 slideColor{0.15f, 0.55f, 0.60f}; // أزرق للانزلاق
 
   // قائم أيسر + قائم أيمن + عارضة علوية مفرغة من الأسفل
   addBoxToBuffers(slidePos, slideCol,
-                  {-0.75f, legHeight * 0.5f, 0.0f},
-                  {0.25f, legHeight, 0.6f},
+                  {-(gateWidth - gatePostWidth) * 0.5f,
+                   legHeight * 0.5f, 0.0f},
+                  {gatePostWidth, legHeight, slideMeshDepth},
                   slideColor);
   addBoxToBuffers(slidePos, slideCol,
-                  { 0.75f, legHeight * 0.5f, 0.0f},
-                  {0.25f, legHeight, 0.6f},
+                  {(gateWidth - gatePostWidth) * 0.5f,
+                   legHeight * 0.5f, 0.0f},
+                  {gatePostWidth, legHeight, slideMeshDepth},
                   slideColor);
   addBoxToBuffers(slidePos, slideCol,
                   {0.0f, legHeight + beamThickness * 0.5f, 0.0f},
-                  {1.75f, beamThickness, 0.6f},
+                  {gateWidth, beamThickness, slideMeshDepth},
                   slideColor);
   Model slideObstacle(slidePos, slideCol);
 
@@ -495,8 +517,10 @@ int main(int argc, char *argv[]) {
   vector<vec3> coinPos, coinCol;
   vec3 coinColor{1.0f, 0.82f, 0.05f};
   const int coinSides = 16;
-  const float coinRadius = 0.30f;
-  const float coinHalfDepth = 0.055f;
+  const float coinRadius = 0.4f;
+  const float coinScale = 0.55f;
+  const float coinDepthScale = 0.12f;
+  const float coinHalfDepth = 0.1f;
   for (int i = 0; i < coinSides; ++i) {
     float angleA = radians(static_cast<float>(i) * 360.0f / coinSides);
     float angleB = radians(static_cast<float>(i + 1) * 360.0f / coinSides);
@@ -583,8 +607,9 @@ int main(int argc, char *argv[]) {
 
   vector<vec2> slideTexCoords(slidePos.size());
   for (size_t i = 0; i < slidePos.size(); ++i)
-    slideTexCoords[i] = {(slidePos[i].x + 1.75f) / 3.5f,
-                         slidePos[i].y / 1.6f};
+    slideTexCoords[i] = {
+        (slidePos[i].x + gateWidth * 0.5f) / gateWidth,
+        slidePos[i].y / (legHeight + beamThickness)};
   TexturedModel texturedSlide(slidePos, slideCol, slideTexCoords, barrierTexture);
 
   // Load and link shader files
@@ -621,15 +646,8 @@ int main(int argc, char *argv[]) {
   glUniform1i(diffuseTextureLocation, 0);
 
   float fieldOfView = radians(45.0f);
-  float aspectRatio = (float)WINDOW_WIDTH / (float)WINDOW_HEIGHT;
   float nearPlane = 0.01f;
   float farPlane = 100.0f;
-
-  mat4 perspectiveMatrix =
-      perspective(fieldOfView, aspectRatio, nearPlane, farPlane);
-
-  glUniformMatrix4fv(perspectiveMatrixLocation, 1, GL_FALSE,
-                     &perspectiveMatrix[0][0]);
 
   if (GLenum err = glGetError() != 0) {
     return err;
@@ -638,7 +656,6 @@ int main(int argc, char *argv[]) {
   double lastFrameTime = glfwGetTime();
   PlayerCamera player;
   mat4 viewMatrix(1.0f);
-  const float lanePositions[3] = {-2.0f, 0.0f, 2.0f};
   int currentLane = 1;
   bool leftKeyDown = false;
   bool rightKeyDown = false;
@@ -729,6 +746,19 @@ ma_engine audioEngine{};
       float frameDeltaTime =
           std::min(static_cast<float>(deltaTime), 0.05f);
 
+      int fbWidth = 0;
+      int fbHeight = 0;
+      glfwGetFramebufferSize(window, &fbWidth, &fbHeight);
+      if (fbWidth > 0 && fbHeight > 0) {
+        glViewport(0, 0, fbWidth, fbHeight);
+        const float aspectRatio =
+            static_cast<float>(fbWidth) / static_cast<float>(fbHeight);
+        const mat4 perspectiveMatrix =
+            glm::perspective(fieldOfView, aspectRatio, nearPlane, farPlane);
+        glUniformMatrix4fv(perspectiveMatrixLocation, 1, GL_FALSE,
+                           &perspectiveMatrix[0][0]);
+      }
+
       bool retryPressed = glfwGetKey(window, GLFW_KEY_R) == GLFW_PRESS;
       if (isGameOver && retryPressed && !retryKeyDown)
         retryGame();
@@ -809,20 +839,24 @@ ma_engine audioEngine{};
 
             if (obstacle.type == ObstacleType::Jump) {
               obstacleAABB = {
-                  {obstacle.laneX - 0.55f, curbHeight, worldZ - 0.2f},
-                  {obstacle.laneX + 0.55f, curbHeight + 0.75f, worldZ + 0.2f}};
+                  {obstacle.laneX - 0.55f, curbHeight,
+                   worldZ - thinObstacleDepth * 0.5f},
+                  {obstacle.laneX + 0.55f, curbHeight + 0.75f,
+                   worldZ + thinObstacleDepth * 0.5f}};
             } else if (obstacle.type == ObstacleType::Slide) {
-              const float clearanceY = 1.05f;
-              const float beamThickness = 0.35f;
               const float beamCenterY =
                   curbHeight + clearanceY + beamThickness * 0.5f;
               obstacleAABB = {
-                  {obstacle.laneX - 0.875f, beamCenterY - beamThickness * 0.5f, worldZ - 0.35f},
-                  {obstacle.laneX + 0.875f, beamCenterY + beamThickness * 0.5f, worldZ + 0.35f}};
+                  {obstacle.laneX - gateWidth * 0.5f,
+                   beamCenterY - beamThickness * 0.5f,
+                   worldZ - thinObstacleDepth * 0.5f},
+                  {obstacle.laneX + gateWidth * 0.5f,
+                   beamCenterY + beamThickness * 0.5f,
+                   worldZ + thinObstacleDepth * 0.5f}};
             } else {
               obstacleAABB = {
-                  {obstacle.laneX - 0.65f, curbHeight, worldZ - 2.25f},
-                  {obstacle.laneX + 0.65f, curbHeight + 2.1f, worldZ + 2.25f}};
+                  {obstacle.laneX - 0.65f, curbHeight, worldZ - 2.5f},
+                  {obstacle.laneX + 0.65f, curbHeight + 2.1f, worldZ + 2.5f}};
             }
 
             if (checkCollision(playerAABB, obstacleAABB)) {
@@ -842,9 +876,14 @@ ma_engine audioEngine{};
                 continue;
 
               float worldZ = coin.z - i * segmentLength;
+              const float coinCollisionRadius = coinRadius * coinScale;
               AABB coinAABB = {
-                  {coin.laneX - 0.25f, 0.75f, worldZ - 0.25f},
-                  {coin.laneX + 0.25f, 1.25f, worldZ + 0.25f}};
+                  {coin.laneX - coinCollisionRadius,
+                   1.0f - coinCollisionRadius,
+                   worldZ - coinCollisionRadius},
+                  {coin.laneX + coinCollisionRadius,
+                   1.0f + coinCollisionRadius,
+                   worldZ + coinCollisionRadius}};
               if (checkCollision(playerAABB, coinAABB)) {
                 coin.isCollected = true;
                 ++score;
@@ -885,13 +924,19 @@ ma_engine audioEngine{};
               translate(mat4(1.0f), {obstacle.laneX, 0.0f, worldZ});
 
           if (obstacle.type == ObstacleType::Jump) {
+            mat4 jumpModel = glm::scale(
+                obstacleModel,
+                glm::vec3(1.0f, 1.0f, thinObstacleDepth / jumpMeshDepth));
             glUniformMatrix4fv(modelMatrixLocation, 1, GL_FALSE,
-                               &obstacleModel[0][0]);
+                               &jumpModel[0][0]);
             glUniform1i(useTextureLocation, barrierTexture != 0 ? 1 : 0);
             texturedJump.draw(GL_TRIANGLES);
           } else if (obstacle.type == ObstacleType::Slide) {
+            mat4 slideModel = glm::scale(
+                obstacleModel,
+                glm::vec3(1.0f, 1.0f, thinObstacleDepth / slideMeshDepth));
             glUniformMatrix4fv(modelMatrixLocation, 1, GL_FALSE,
-                               &obstacleModel[0][0]);
+                               &slideModel[0][0]);
             glUniform1i(useTextureLocation, barrierTexture != 0 ? 1 : 0);
             texturedSlide.draw(GL_TRIANGLES);
           } else {
@@ -911,10 +956,13 @@ ma_engine audioEngine{};
             continue;
           float worldZ = coin.z - i * segmentLength;
           mat4 coinModelMatrix =
-              translate(mat4(1.0f), {coin.laneX, 1.0f, worldZ});
+              glm::translate(mat4(1.0f), {coin.laneX, 1.0f, worldZ});
           coinModelMatrix =
-              rotate(coinModelMatrix, static_cast<float>(gameTime) * 2.6f,
-                     vec3(0.0f, 1.0f, 0.0f));
+              glm::rotate(coinModelMatrix, static_cast<float>(gameTime) * 3.0f,
+                          glm::vec3(0.0f, 1.0f, 0.0f));
+          coinModelMatrix = glm::scale(
+              coinModelMatrix,
+              glm::vec3(coinScale, coinScale, coinDepthScale));
           glUniformMatrix4fv(modelMatrixLocation, 1, GL_FALSE,
                              &coinModelMatrix[0][0]);
           glUniform1i(useTextureLocation, coinTexture != 0 ? 1 : 0);
@@ -941,7 +989,7 @@ ma_engine audioEngine{};
                        ImGuiWindowFlags_AlwaysAutoResize |
                        ImGuiWindowFlags_NoSavedSettings);
       ImGui::SetWindowFontScale(1.65f);
-      ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.78f, 0.20f, 1.0f));
+      ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.08f, 0.12f, 0.18f, 1.0f));
       ImGui::Text("Score: %d", score);
       ImGui::PopStyleColor();
       ImGui::End();

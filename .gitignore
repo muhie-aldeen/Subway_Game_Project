@@ -7,3 +7,7 @@ setup_subway_assets.py
 
 setup_subway_assets.py
 movement_log.txt
+
+today_summary.md
+today_summary.html
+*.zip

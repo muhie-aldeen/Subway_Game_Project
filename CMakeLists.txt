@@ -8,9 +8,15 @@ if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Debug CACHE STRING "Choose the type of build." FORCE)
 endif()
 
-# Find system OpenGL and UCRT64 GLFW
+# Find system OpenGL and select GLFW for the active toolchain.
 find_package(OpenGL REQUIRED)
-find_package(glfw3 CONFIG REQUIRED)
+if(MSVC)
+    set(GLFW_LINK_TARGET
+        "${CMAKE_CURRENT_SOURCE_DIR}/OpenGL.SharedModule/dependencies/libs/glfw3.lib")
+else()
+    find_package(glfw3 CONFIG REQUIRED)
+    set(GLFW_LINK_TARGET glfw)
+endif()
 
 #-------------------------------------------------------------------------------
 # OpenGL.SharedModule (Static Library)
@@ -43,7 +49,7 @@ target_include_directories(OpenGL.SharedModule PUBLIC
 
 target_link_libraries(OpenGL.SharedModule PUBLIC
     OpenGL::GL
-    glfw
+    ${GLFW_LINK_TARGET}
 )
 
 # Automatically find all .cpp and .c files in the GLProject folder
@@ -69,35 +75,24 @@ target_include_directories(GLProject PRIVATE
 
 target_link_libraries(GLProject PRIVATE
     OpenGL.SharedModule
-    glfw
+    ${GLFW_LINK_TARGET}
     OpenGL::GL
 )
 
-# Safely sync GLProject files and optional assets folders if they exist
+# Copy runtime files and assets next to the executable.
 add_custom_command(
     TARGET GLProject POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
             ${CMAKE_CURRENT_SOURCE_DIR}/GLProject
             $<TARGET_FILE_DIR:GLProject>
-    COMMENT "Syncing GLProject directory contents to build output..."
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+            ${CMAKE_CURRENT_SOURCE_DIR}/textures
+            $<TARGET_FILE_DIR:GLProject>/textures
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+            ${CMAKE_CURRENT_SOURCE_DIR}/models
+            $<TARGET_FILE_DIR:GLProject>/models
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+            ${CMAKE_CURRENT_SOURCE_DIR}/assets
+            $<TARGET_FILE_DIR:GLProject>/assets
+    COMMENT "Syncing GLProject directory contents and runtime assets..."
 )
-
-if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/textures")
-    add_custom_command(
-        TARGET GLProject POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
-                ${CMAKE_CURRENT_SOURCE_DIR}/textures
-                $<TARGET_FILE_DIR:GLProject>/textures
-        COMMENT "Syncing textures folder..."
-    )
-endif()
-
-if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/models")
-    add_custom_command(
-        TARGET GLProject POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
-                ${CMAKE_CURRENT_SOURCE_DIR}/models
-                $<TARGET_FILE_DIR:GLProject>/models
-        COMMENT "Syncing models folder..."
-    )
-endif()
