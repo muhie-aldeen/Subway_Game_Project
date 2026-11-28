@@ -8,16 +8,15 @@ if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Debug CACHE STRING "Choose the type of build." FORCE)
 endif()
 
-# Find system OpenGL
+# Find system OpenGL and select GLFW for the active toolchain.
 find_package(OpenGL REQUIRED)
-
-# Force GCC to treat .ixx extension as standard C++ files
-set_source_files_properties(
-    OpenGL.SharedModule/src/abstraction/OpenGlShape.hpp
-    OpenGL.SharedModule/src/abstraction/Drawer.hpp
-    OpenGL.SharedModule/src/abstraction/SharedModule.hpp
-    PROPERTIES LANGUAGE CXX
-)
+if(MSVC)
+    set(GLFW_LINK_TARGET
+        "${CMAKE_CURRENT_SOURCE_DIR}/OpenGL.SharedModule/dependencies/libs/glfw3.lib")
+else()
+    find_package(glfw3 CONFIG REQUIRED)
+    set(GLFW_LINK_TARGET glfw)
+endif()
 
 #-------------------------------------------------------------------------------
 # OpenGL.SharedModule (Static Library)
@@ -37,9 +36,6 @@ add_library(OpenGL.SharedModule STATIC
     OpenGL.SharedModule/src/implementation/Drawer.cpp
     OpenGL.SharedModule/src/implementation/OpenGlShape.cpp
     OpenGL.SharedModule/src/implementation/SharedModule.cpp
-    OpenGL.SharedModule/src/abstraction/OpenGlShape.hpp
-    OpenGL.SharedModule/src/abstraction/Drawer.hpp
-    OpenGL.SharedModule/src/abstraction/SharedModule.hpp
 )
 
 target_include_directories(OpenGL.SharedModule PUBLIC
@@ -53,23 +49,19 @@ target_include_directories(OpenGL.SharedModule PUBLIC
 
 target_link_libraries(OpenGL.SharedModule PUBLIC
     OpenGL::GL
+    ${GLFW_LINK_TARGET}
 )
 
 # Automatically find all .cpp and .c files in the GLProject folder
-file(GLOB GLPROJECT_SOURCES
+file(GLOB_RECURSE GLPROJECT_SOURCES
     "GLProject/*.cpp"
     "GLProject/*.c"
-    "GLProject/**/*.cpp"
-    "GLProject/**/*.c"
 )
 
-# Pass the detected list and any extra shared source files to add_executable
+# Pass the detected list to add_executable
 add_executable(GLProject
     ${GLPROJECT_SOURCES}
-    OpenGL.SharedModule/src/glad.c
 )
-
-link_directories(OpenGL.SharedModule/dependencies/libs)
 
 target_include_directories(GLProject PRIVATE
     GLProject
@@ -81,28 +73,26 @@ target_include_directories(GLProject PRIVATE
     OpenGL.SharedModule/dependencies/include/glad
 )
 
-if(WIN32)
 target_link_libraries(GLProject PRIVATE
     OpenGL.SharedModule
-    glfw3
-    assimp
-    spdlog
+    ${GLFW_LINK_TARGET}
     OpenGL::GL
 )
-else()
-target_link_libraries(GLProject PRIVATE
-    OpenGL.SharedModule
-    glfw
-    assimp
-    spdlog
-    OpenGL::GL
-)
-endif()
 
+# Copy runtime files and assets next to the executable.
 add_custom_command(
     TARGET GLProject POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
             ${CMAKE_CURRENT_SOURCE_DIR}/GLProject
             $<TARGET_FILE_DIR:GLProject>
-    COMMENT "Syncing GLProject directory contents and assets to build output..."
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+            ${CMAKE_CURRENT_SOURCE_DIR}/textures
+            $<TARGET_FILE_DIR:GLProject>/textures
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+            ${CMAKE_CURRENT_SOURCE_DIR}/models
+            $<TARGET_FILE_DIR:GLProject>/models
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+            ${CMAKE_CURRENT_SOURCE_DIR}/assets
+            $<TARGET_FILE_DIR:GLProject>/assets
+    COMMENT "Syncing GLProject directory contents and runtime assets..."
 )
